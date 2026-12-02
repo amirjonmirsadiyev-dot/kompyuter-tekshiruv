@@ -51,6 +51,46 @@ $r = & {
 
   Sec "TARMOQ"
   Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object Name, InterfaceDescription, LinkSpeed | Format-Table -AutoSize | Out-String
+
+  Sec "XULOSA (avtomatik baho)"
+  $baho = @()
+  # RAM: platalar yig'indisi aniqroq, topilmasa tizim ko'rsatgan hajm olinadi
+  $ramGB = [math]::Round(((Get-CimInstance Win32_PhysicalMemory | Measure-Object Capacity -Sum).Sum)/1GB)
+  if (-not $ramGB) { $ramGB = [math]::Round($cs.TotalPhysicalMemory/1GB) }
+  if ($ramGB -ge 16)    { $baho += "[YAXSHI]   RAM: $ramGB GB" }
+  elseif ($ramGB -ge 8) { $baho += "[O'RTACHA] RAM: $ramGB GB (16 GB yaxshiroq)" }
+  else                  { $baho += "[YOMON]    RAM: $ramGB GB (kamida 8 GB tavsiya etiladi)" }
+
+  foreach ($pd in Get-PhysicalDisk) {
+    $t = "$($pd.MediaType)"; $hs = "$($pd.HealthStatus)"
+    if ($hs -ne 'Healthy')  { $baho += "[YOMON]    Disk '$($pd.FriendlyName)': holati $hs" }
+    elseif ($t -eq 'HDD')   { $baho += "[O'RTACHA] Disk '$($pd.FriendlyName)': HDD, sog'lom (lekin sekin, SSD yaxshiroq)" }
+    elseif ($t -eq 'SSD')   { $baho += "[YAXSHI]   Disk '$($pd.FriendlyName)': SSD, sog'lom" }
+    else                    { $baho += "[?]        Disk '$($pd.FriendlyName)': sog'lom, turi aniqlanmadi ($t)" }
+  }
+
+  $sysVol = Get-Volume -DriveLetter $env:SystemDrive.TrimEnd(':')
+  if ($sysVol.Size) {
+    $bosh = [math]::Round($sysVol.SizeRemaining / $sysVol.Size * 100)
+    if ($bosh -ge 15) { $baho += "[YAXSHI]   Tizim diskida bo'sh joy: $bosh %" }
+    else              { $baho += "[O'RTACHA] Tizim diskida bo'sh joy kam: $bosh %" }
+  }
+
+  if ($d -and $f) {
+    $h = [math]::Round($f / $d * 100)
+    if ($h -ge 90)     { $baho += "[YAXSHI]   Batareya salomatligi: $h %" }
+    elseif ($h -ge 80) { $baho += "[O'RTACHA] Batareya salomatligi: $h %" }
+    else               { $baho += "[YOMON]    Batareya salomatligi: $h % (eskirgan, almashtirish kerak bo'lishi mumkin)" }
+  }
+
+  if ($lic.LicenseStatus -eq 1) { $baho += "[YAXSHI]   Windows faollashtirilgan" }
+  else                          { $baho += "[YOMON]    Windows faollashtirilmagan" }
+
+  $baho
+  $yomon = @($baho | Where-Object { $_.StartsWith('[YOMON]') }).Count
+  ""
+  if ($yomon -eq 0) { "Jiddiy muammo topilmadi. Ekran, klaviatura va portlarni ko'z bilan ham tekshiring." }
+  else              { "DIQQAT: $yomon ta jiddiy muammo topildi (yuqoridagi [YOMON] qatorlar)." }
 }
 $r | Out-File -FilePath $out -Encoding utf8
 $r | ForEach-Object { Write-Host $_ }
